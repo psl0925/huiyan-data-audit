@@ -515,7 +515,7 @@ function layer3(rows) {
      要求至少覆盖 7 天（168 条）：单日之内工艺运行稳定，出水 COD、总氮的
      相对波动本就可能在 5%~10% 之间，属正常范围；真实波动需在更长时段
      （进水负荷变化、检修、季节影响）中才能显现。样本跨度不足时不予判定。 */
-  const tooSmooth = rows.length >= 168 ? cvList.filter(o => o.cv < 0.10) : [];
+    const tooSmooth = rows.length >= 168 ? cvList.filter(o => o.cv < 0.10) : [];
   if (tooSmooth.length) issues.push({
     id:'R302', layer:3, sev:2,
     title:`${tooSmooth.length} 个参数的变异系数低于 10%，序列异常平滑`,
