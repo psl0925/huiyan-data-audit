@@ -666,7 +666,7 @@ function scoreIssues(issues) {
   });
   let S = 0;
   [1, 2, 3, 4].forEach(l => S += LAYER_W[l] * layerScore[l] / 100);
-  const total = Math.round(100 * (1 - Math.exp(-2.4 * S)));
+    const total = Math.round(100 * (1 - Math.exp(-2.9 * S)));
   return {layerScore, total};
 }
 
