@@ -560,11 +560,14 @@ function layer4(rows) {
     });
   });
   const l05 = lastTotal ? (lastCount[0] + lastCount[5]) / lastTotal : 0;
-  if (lastTotal > 100 && l05 > 0.34) {
+  /* 样本量门槛 300：末位数字服从均匀分布时，样本越少比例波动越大。
+     100 个数字时标准误约 4%，34% 的比例常由随机波动造成，不足以判定修约；
+     300 个数字以上才具备判别力，600 个以上可支持严重级认定。 */
+  if (lastTotal >= 300 && l05 > 0.40) {
     issues.push({
-      id:'R401', layer:4, sev:3,
+      id:'R401', layer:4, sev: lastTotal >= 600 ? 3 : 2,
       title:`末位数字为 0 或 5 的比例达 ${(l05 * 100).toFixed(1)}%`,
-      why:`仪器读数的末位数字应当近似均匀分布，0 和 5 合计约 20%。当前比例达 ${(l05 * 100).toFixed(1)}%，接近三倍，是人工填写时"四舍五入到整五"的典型痕迹。`,
+      why:`仪器读数的末位数字应当近似均匀分布，0 和 5 合计约 20%。当前比例达 ${(l05 * 100).toFixed(1)}%，是人工填写时"四舍五入到整五"的典型痕迹。本条只在样本量充足（≥300 个末位数字）时判定，避免小样本波动造成误判。`,
       hits: [{label:`末位 0：${(lastCount[0] / lastTotal * 100).toFixed(1)}%`},
              {label:`末位 5：${(lastCount[5] / lastTotal * 100).toFixed(1)}%`},
              {label:`理论值 各 10%`}],
@@ -627,9 +630,9 @@ function layer4(rows) {
   if (codVals.length > 300) {
     const ex = codVals.filter(v => v > PMAP.cod.limit).length;
     if (ex === 0) issues.push({
-      id:'R404', layer:4, sev:2,
+      id:'R404', layer:4, sev:1,
       title:`COD 在 ${codVals.length} 条记录中 100% 达标`,
-      why:'真实的废水处理设施受进水水质、负荷波动影响，长期运行中通常会出现少量临界或超标时段。整月毫无超标，尤其在同时存在其他异常特征时，需要核对原始记录与设备日志。',
+      why:'运行良好的处理设施整月稳定达标是完全正常的表现，本条不单独作为异常判断依据，仅作辅助线索。只有当同时存在逻辑矛盾、编造痕迹等其他线索时，才需进一步核对原始记录与设备日志，确认是否存在"选择性达标"（仅在监督性监测时段达标）。',
       hits: [{label:`超标 0 / ${codVals.length} 条`}]
     });
   }
@@ -729,7 +732,17 @@ function renderDimBars(layerScore) {
 function renderMeta(rows, issues, total) {
   const n = rows.length;
   const missCells = rows.reduce((a, o) => a + PARAMS.filter(p => o[p.k] === null || o[p.k] === undefined).length, 0);
-  const span = (rows[0] && rows[n - 1]) ? `${rows[0].label.slice(0, 5)} ~ ${rows[n - 1].label.slice(0, 5)}` : '—';
+  const short = s => {
+    const t = String(s || '').trim();
+    const m = t.match(/(\d{4}-)?(\d{2}-\d{2})\s+(\d{2}):(\d{2})/);
+    return m ? `${m[1] || ''}${m[2]} ${m[3]}:${m[4]}` : t;
+  };
+  let span = '—';
+  if (rows[0] && rows[n - 1]) {
+    const a = short(rows[0].label), b = short(rows[n - 1].label);
+    const da = a.split(' ')[0], db = b.split(' ')[0];
+    span = (da === db && b.includes(' ')) ? `${a} ~ ${b.split(' ')[1]}` : `${a} ~ ${b}`;
+  }
   const grouped = [1, 2, 3, 4].map(l => issues.filter(x => x.layer === l).length);
   $('#dataMeta').innerHTML = `
     <div class="meta-item"><div class="k">记录条数</div><div class="v">${n}</div></div>
