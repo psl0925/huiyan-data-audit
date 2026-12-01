@@ -460,7 +460,7 @@ function layer2(rows) {
     id:'R204', layer:2, sev:2,
     title:`${v204.length} 个时段全部参数与前一小时完全一致`,
     why:'七个参数在物理上各自独立波动，同时完全相同的概率极低。这通常意味着数据被整行复制。',
-    hits: v204.slice(0, 3)
+ hits: v204.slice(0, 3), hitTotal: v204.length
   });
 
   return issues;
@@ -507,7 +507,7 @@ function layer3(rows) {
       id:'R301', layer:3, sev:1,
       title:`检出 ${uniq.length} 个时段的数值超出 3σ 或稳健 Z 判据`,
       why:'3σ 判据把偏离均值三倍标准差的点视为离群；稳健 Z 分数改用中位数与绝对中位差做基准，不受极端值干扰，作为 3σ 的补充。真实生产中偶发超标同样会造成离群，因此单凭本条不足以判定异常，需要结合其他线索。',
-      hits: uniq.slice(0, 3)
+    hits: uniq.slice(0, 3), hitTotal: uniq.length
     });
   }
 
@@ -660,7 +660,7 @@ function scoreIssues(issues) {
   const layerScore = {1:0, 2:0, 3:0, 4:0};
   issues.forEach(it => {
     /* 同一规则命中越多，得分递增但逐渐饱和（对数形式），避免单一规则刷满 */
-    const hits = Math.max(1, it.hits.length);
+    const hits = Math.max(1, it.hitTotal || it.hits.length);
     const add = SEV_SCORE[it.sev] * (0.75 + 0.5 * Math.log10(1 + hits));
     layerScore[it.layer] = Math.min(100, layerScore[it.layer] + add);
   });
@@ -673,7 +673,7 @@ function scoreIssues(issues) {
 const GRADE = [
   {max:20, name:'正常', color:'#0f7b5f', desc:'未发现明显的编造痕迹或系统性问题，数据可用。个别离群点建议结合工况记录核对。'},
   {max:45, name:'关注', color:'#b45309', desc:'存在若干异常特征，多为设备或操作层面的问题。建议调取该时段的设备日志与运维记录。'},
-  {max:70, name:'可疑', color:'#c2410c', desc:'多个维度的异常同时出现，与真实监测数据的统计特征存在系统性差异。建议开展现场核查与比对监测。'},
+  {max:85, name:'可疑', color:'#c2410c', desc:'多个维度的异常同时出现，与真实监测数据的统计特征存在系统性差异。建议开展现场核查与比对监测。'},
   {max:101, name:'高度可疑', color:'#b3261e', desc:'逻辑矛盾、统计异常与编造痕迹同时命中，数据与真实监测过程的特征显著不符。建议核查原始记录、设备日志与运维台账。'}
 ];
 const gradeOf = t => GRADE.find(g => t < g.max);
