@@ -631,7 +631,7 @@ function layer4(rows) {
       id:'R403', layer:4, sev:3,
       title:`检出 ${runHits.length} 段连续 4 小时以上完全相同的数据`,
       why:`涉及 ${worstDays.map(d => d[0]).join('、')} 等日期。在线监测设备在传感器故障或采不到样时会输出恒定值（俗称"死值"），也可能是整列复制所致。连续同值是最直接的仪器异常或人工复制证据。`,
-      hits: runHits.slice(0, 3)
+      hits: runHits.slice(0, 3), hitTotal: runHits.length
     });
   }
 
