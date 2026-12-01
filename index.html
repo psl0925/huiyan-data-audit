@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>慧眼 HUIYAN · 环境监测数据弄虚作假智能判定系统</title>
+<meta name="description" content="基于逻辑规则、统计检验与编造痕迹识别的环境监测数据质量审核工具">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-mesh"></div>
+  <div class="hero-inner">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round">
+          <path d="M1.8 12S5.4 5.4 12 5.4 22.2 12 22.2 12 18.6 18.6 12 18.6 1.8 12 1.8 12Z"/>
+          <circle cx="12" cy="12" r="3.3"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>慧眼 <span class="en">HUIYAN</span></h1>
+        <p>环境监测数据弄虚作假智能判定系统 · 数据质量核查与编造痕迹识别</p>
+      </div>
+    </div>
+    <div class="hero-meta">
+      <div class="chip">四层检测 · 16 条规则 · 对应环发〔2015〕175 号</div>
+      <div class="chip">全程本地运算 · 数据不上传</div>
+    </div>
+  </div>
+</header>
+
+<nav class="tabbar" id="tabbar">
+  <a href="#sec-import" class="tab active">01 数据导入</a>
+  <a href="#sec-overview" class="tab">02 审核总览</a>
+  <a href="#sec-issues" class="tab">03 问题清单</a>
+  <a href="#sec-evidence" class="tab">04 证据图</a>
+  <a href="#sec-method" class="tab">05 方法与局限</a>
+  <a href="#sec-report" class="tab">06 审核意见书</a>
+</nav>
+
+<main class="wrap">
+
+  <!-- ================= 01 数据导入 ================= -->
+  <section class="card" id="sec-import">
+    <div class="card-head">
+      <span class="idx">01</span>
+      <div>
+        <h2>数据导入</h2>
+        <p class="hint">选择一套演示数据集，或粘贴你自己的监测数据。系统按小时序列审核，同时支持 720 条满月数据与任意长度的短序列。</p>
+      </div>
+    </div>
+
+    <div class="ds-grid">
+      <button class="ds-card" data-ds="normal">
+        <div class="ds-tag ok">A</div>
+        <h3>正常运行数据</h3>
+        <p>某排污单位废水总排口，连续 30 天小时均值。含真实昼夜波动、随机噪声与偶发超标，无造假特征。</p>
+        <div class="ds-foot"><span>720 条</span><span class="ds-expect ok">预期：正常</span></div>
+      </button>
+      <button class="ds-card" data-ds="instrument">
+        <div class="ds-tag warn">B</div>
+        <h3>仪器异常数据</h3>
+        <p>自动监测设备故障或维护不到位：凌晨时段数据"死值"、相邻时段完全重复、序列异常平滑。</p>
+        <div class="ds-foot"><span>720 条</span><span class="ds-expect warn">预期：可疑</span></div>
+      </button>
+      <button class="ds-card" data-ds="manual">
+        <div class="ds-tag bad">C</div>
+        <h3>人工编造数据</h3>
+        <p>为应对检查手工填表：数值取整偏好、逻辑关系矛盾、超标时段被"抹平"、整段复制粘贴。</p>
+        <div class="ds-foot"><span>720 条</span><span class="ds-expect bad">预期：高度可疑</span></div>
+      </button>
+    </div>
+
+    <details class="paste-box">
+      <summary>粘贴我自己的数据（CSV / Excel 复制）</summary>
+      <div class="paste-body">
+        <p class="hint small">第一行为表头，必须包含 <code>时间</code> 列（如 2025-03-01 00:00）。其余列名可用：COD、氨氮、总氮、总磷、SS、pH、流量。缺失值留空或用 - 表示。</p>
+        <textarea id="csvInput" class="mono" placeholder="时间,COD,氨氮,总氮,总磷,SS,pH,流量
+2025-03-01 00:00,43.2,1.82,4.35,0.34,18,7.21,176
+2025-03-01 01:00,41.8,1.76,4.28,0.33,17,7.19,172"></textarea>
+        <div class="toolbar">
+          <div class="toolbar-left"><button class="btn primary" id="btn-parse-csv">解析并审核</button></div>
+          <div class="toolbar-right"><span class="hint small">解析失败时会提示具体是哪一行哪一列出错</span></div>
+        </div>
+      </div>
+    </details>
+
+    <div class="param-strip" id="paramStrip"></div>
+  </section>
+
+  <!-- ================= 02 审核总览 ================= -->
+  <section class="card" id="sec-overview">
+    <div class="card-head">
+      <span class="idx">02</span>
+      <div>
+        <h2>审核总览</h2>
+        <p class="hint">可疑度由四层检测的加权命中累计得出，采用指数形式而非简单加总——单个离群点不定罪，多维度同时命中才会迅速逼近满分。</p>
+      </div>
+    </div>
+
+    <div class="ov-grid">
+      <div class="gauge-panel">
+        <div id="gauge" class="gauge"></div>
+        <div id="verdict" class="verdict"></div>
+      </div>
+      <div class="dim-panel">
+        <h3>四层检测得分</h3>
+        <div id="dimBars" class="dim-bars"></div>
+        <h3 style="margin-top:18px">数据概况</h3>
+        <div id="dataMeta" class="data-meta"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 03 问题清单 ================= -->
+  <section class="card" id="sec-issues">
+    <div class="card-head">
+      <span class="idx">03</span>
+      <div>
+        <h2>问题清单</h2>
+        <p class="hint">每条告警都带规则编号、命中时段与判定依据。按严重度降序排列，可直接作为现场核查的线索。</p>
+      </div>
+    </div>
+
+    <div class="filter-bar" id="filterBar"></div>
+    <div class="table-wrap">
+      <table class="issue-table">
+        <thead>
+          <tr>
+            <th class="c-lv">层级</th>
+            <th class="c-id">编号</th>
+            <th class="c-name">问题描述</th>
+            <th class="c-hit">命中情况</th>
+            <th class="c-sev">严重度</th>
+          </tr>
+        </thead>
+        <tbody id="issueBody"></tbody>
+      </table>
+    </div>
+    <div id="issueSummary" class="issue-summary"></div>
+  </section>
+
+  <!-- ================= 04 证据图 ================= -->
+  <section class="card" id="sec-evidence">
+    <div class="card-head">
+      <span class="idx">04</span>
+      <div>
+        <h2>证据图</h2>
+        <p class="hint">四张图分别回答四个问题：异常出现在什么时间、数字末位有没有人为偏好、首位分布是否符合自然规律、参数之间是否还保持物理关联。</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>时间序列与异常定位</h3>
+        <select id="tsParam" class="mini-select"></select>
+      </div>
+      <div id="tsChart" class="chart"></div>
+      <p class="chart-note" id="tsNote"></p>
+    </div>
+
+    <div class="split">
+      <div class="panel">
+        <h3>末位数字分布</h3>
+        <div id="lastDigitChart" class="chart"></div>
+        <p class="chart-note">仪器读数的末位数字应当近似均匀；人手工填写时偏爱 0 和 5。</p>
+      </div>
+      <div class="panel">
+        <h3>首位数字分布（Benford 定律）</h3>
+        <div id="benfordChart" class="chart"></div>
+        <p class="chart-note">跨数量级的真实数据首位数字服从对数分布；编造数据的分布会明显偏离虚线。</p>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:18px">
+      <h3>参数相关性矩阵</h3>
+      <div id="corrChart" class="chart"></div>
+      <p class="chart-note">真实数据里流量与浓度、氨氮与总氮之间存在稳定的相关结构；数据被改写后这种结构会被破坏。</p>
+    </div>
+
+  </section>
+  <section class="card" id="sec-method">
+    <div class="card-head">
+      <span class="idx">05</span>
+      <div>
+        <h2>方法与局限</h2>
+        <p class="hint">这一节把每条判据的判定依据用大白话写清楚，可直接用于实验报告的"技术原理"部分，也方便答辩时照读。</p>
+      </div>
+    </div>
+
+    <div class="method-grid">
+      <div class="method-card">
+        <div class="mh"><span class="lv l1">L1</span> 结构校验</div>
+        <p>先确认数据本身是否可用：有没有缺测、有没有负值、有没有超出仪器量程、时间戳是否连续。这一步不判断真假，只判断数据是否"能算"。</p>
+        <p class="mhint">判据：缺测率、负值、零值异常、超量程、时间断档。</p>
+      </div>
+      <div class="method-card">
+        <div class="mh"><span class="lv l2">L2</span> 逻辑规则</div>
+        <p>用环境工程常识检验参数之间是否自相矛盾。这类矛盾一旦出现，几乎不可能是仪器随机误差造成的，是证据链里最硬的一环。</p>
+        <p class="mhint">典型判据：总氮 ≥ 氨氮、总磷 ≤ 总氮、流量为零时不应有浓度、去除率必须落在 0~100%。</p>
+      </div>
+      <div class="method-card">
+        <div class="mh"><span class="lv l3">L3</span> 统计检验</div>
+        <p>真实监测数据一定在波动。异常平滑、突变后立刻回归、离群值扎堆，都提示数据可能被处理过。</p>
+        <p class="mhint">判据：3σ 离群、稳健 Z 分数（用中位数和绝对中位差，比 3σ 抗干扰）、变异系数过小、相邻时段突变、相关系数异常。</p>
+      </div>
+      <div class="method-card">
+        <div class="mh"><span class="lv l4">L4</span> 编造痕迹</div>
+        <p>人写数字有习惯，机器没有。这一层专门识别"人的手写痕迹"：末位偏好 0 和 5、数值取整、整点恒定、整段复制、只在特定时段达标。</p>
+        <p class="mhint">判据：末位数字 0/5 偏好比例、Benford 首位分布偏离、连续同值、整段复制、达标率异常。</p>
+      </div>
+    </div>
+
+    <div class="limit-box">
+      <h3>四条必须写进报告的方法局限</h3>
+      <ol>
+        <li><b>可疑不等于造假。</b>本工具输出的是"可疑度"而非结论。仪器故障、采样异常同样会产生异常数据，最终认定必须经过现场核查与比对监测。</li>
+        <li><b>Benford 定律有适用条件。</b>要求样本量足够（一般数百条以上）且数据跨越多个数量级。对单一参数、范围很窄的短序列，天然偏离属于正常现象，此时该判据权重应下调甚至弃用。</li>
+        <li><b>逻辑规则依赖参数完整性。</b>若数据缺少总氮、缺少流量，"总氮 ≥ 氨氮"这类判据无法执行，检测能力会随之下降。</li>
+        <li><b>统计判据对样本量敏感。</b>3σ 与稳健 Z 分数假设数据近似单峰分布，遇到明显的季节性突变或生产工况切换，可能产生误报，需要结合工况记录复核。</li>
+      </ol>
+    </div>
+
+    <div class="law-box">
+      <h3>法规依据对照</h3>
+      <p class="law-intro">
+        本系统的规则设计对照《环境监测数据弄虚作假行为判定及处理办法》（环发〔2015〕175 号）。该办法第四条列举篡改监测数据的 14 种情形，第五条列举伪造监测数据的 8 种情形，下表给出各条规则与具体条款的对应关系。
+        <b>需要强调：条款对照仅用于对异常类型作归类参考，不构成弄虚作假的定性意见；是否构成弄虚作假，应由有管辖权的主管部门依法调查认定。</b>
+      </p>
+      <div class="table-wrap law-wrap">
+        <table class="issue-table law-table">
+          <thead>
+            <tr>
+              <th class="c-id">规则</th>
+              <th class="c-lname">检测内容</th>
+              <th class="c-lref">对应条款</th>
+              <th class="c-ltxt">条款原文与性质</th>
+            </tr>
+          </thead>
+          <tbody id="lawBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 06 审核意见书 ================= -->
+  <section class="card" id="sec-report">
+    <div class="card-head">
+      <span class="idx">06</span>
+      <div>
+        <h2>审核意见书</h2>
+        <p class="hint">一键生成结构化审核意见，含数据概况、可疑度评级、问题清单与建议核查动作。可直接打印为 PDF 作为附件。</p>
+      </div>
+    </div>
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <button class="btn primary" id="btn-gen">生成审核意见书</button>
+        <button class="btn ghost" id="btn-copy">复制全文</button>
+        <button class="btn ghost" id="btn-print">打印 / 另存为 PDF</button>
+      </div>
+    </div>
+    <textarea id="reportText" class="report-text mono" readonly placeholder="点击上方按钮生成……"></textarea>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <p><strong>慧眼 HUIYAN</strong> · 环境监测数据弄虚作假智能判定系统</p>
+  <p class="small">本工具用于教学演示与数据质量初筛，审核结论不构成执法依据。判据设计参考《排污单位自行监测技术指南 总则》HJ 819-2017 对监测数据质量控制的有关要求。</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
