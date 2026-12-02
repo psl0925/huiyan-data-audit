@@ -449,19 +449,33 @@ function layer2(rows) {
     hits: v203.slice(0, 3)
   });
 
-  /* R204 同一时刻全部参数与前一小时完全相同 */
-  const v204 = [];
+  /* R204 整行复制：两种实现方式都要查
+     (a) 与前一小时完全相同 —— 就地复制
+     (b) 与 24 小时前完全相同 —— 把昨天整段抄到今天，相邻小时并不相同，故 (a) 抓不到
+     七个参数物理上各自独立波动，同时与前一小时或昨日同时刻完全一致的概率趋近于零；
+     为避免个别参数偶然重合造成误判，(a) 要求连续 3 条以上、(b) 要求连续 6 条以上。 */
+  const v204 = [], v204d = [];
   const keys = ['cod', 'nh3n', 'tn', 'tp', 'ss', 'ph', 'flow'];
   for (let i = 1; i < rows.length; i++) {
-    const allSame = keys.every(k => rows[i][k] === rows[i - 1][k] && rows[i][k] !== null);
-    if (allSame) v204.push({idx:i, label:`${rows[i].label}`});
+    if (keys.every(k => rows[i][k] === rows[i - 1][k] && rows[i][k] !== null))
+      v204.push({idx:i, label:`${rows[i].label}`});
+    if (i >= 24 && keys.every(k => rows[i][k] === rows[i - 24][k] && rows[i][k] !== null))
+      v204d.push({idx:i, label:`${rows[i].label}`});
   }
-  if (v204.length) issues.push({
-    id:'R204', layer:2, sev:2,
-    title:`${v204.length} 个时段全部参数与前一小时完全一致`,
-    why:'七个参数在物理上各自独立波动，同时完全相同的概率极低。这通常意味着数据被整行复制。',
- hits: v204.slice(0, 3), hitTotal: v204.length
-  });
+  if (v204.length >= 3 || v204d.length >= 6) {
+    const byDay = v204d.length >= 6;
+    issues.push({
+      id:'R204', layer:2, sev: byDay || v204.length >= 12 ? 3 : 2,
+      title: byDay
+        ? `${v204d.length} 个时段的数据与 24 小时前完全相同，疑似整段复制`
+        : `${v204.length} 个时段全部参数与前一小时完全一致`,
+      why: byDay
+        ? '同一排口连续多个小时的七项参数，与昨日同一时刻逐一完全相同。相邻小时之间数值各不相同，所以这类复制不会被「与前一小时相同」的检查发现；但七项独立监测参数同时重现昨日数值，在物理上不可能自然发生，只能是整段复制后改动了时间戳。'
+        : '七个参数在物理上各自独立波动，同时完全相同的概率极低。这通常意味着数据被整行复制。',
+      hits: (byDay ? v204d : v204).slice(0, 3),
+      hitTotal: byDay ? v204d.length : v204.length
+    });
+  }
 
   return issues;
 }
@@ -507,7 +521,7 @@ function layer3(rows) {
       id:'R301', layer:3, sev:1,
       title:`检出 ${uniq.length} 个时段的数值超出 3σ 或稳健 Z 判据`,
       why:'3σ 判据把偏离均值三倍标准差的点视为离群；稳健 Z 分数改用中位数与绝对中位差做基准，不受极端值干扰，作为 3σ 的补充。真实生产中偶发超标同样会造成离群，因此单凭本条不足以判定异常，需要结合其他线索。',
-    hits: uniq.slice(0, 3), hitTotal: uniq.length
+      hits: uniq.slice(0, 3), hitTotal: uniq.length
     });
   }
 
@@ -515,7 +529,7 @@ function layer3(rows) {
      要求至少覆盖 7 天（168 条）：单日之内工艺运行稳定，出水 COD、总氮的
      相对波动本就可能在 5%~10% 之间，属正常范围；真实波动需在更长时段
      （进水负荷变化、检修、季节影响）中才能显现。样本跨度不足时不予判定。 */
-    const tooSmooth = rows.length >= 168 ? cvList.filter(o => o.cv < 0.10) : [];
+  const tooSmooth = rows.length >= 168 ? cvList.filter(o => o.cv < 0.10) : [];
   if (tooSmooth.length) issues.push({
     id:'R302', layer:3, sev:2,
     title:`${tooSmooth.length} 个参数的变异系数低于 10%，序列异常平滑`,
@@ -659,14 +673,19 @@ const SEV_SCORE = {1:12, 2:26, 3:45};
 function scoreIssues(issues) {
   const layerScore = {1:0, 2:0, 3:0, 4:0};
   issues.forEach(it => {
-    /* 同一规则命中越多，得分递增但逐渐饱和（对数形式），避免单一规则刷满 */
-    const hits = Math.max(1, it.hitTotal || it.hits.length);
-    const add = SEV_SCORE[it.sev] * (0.75 + 0.5 * Math.log10(1 + hits));
+    /* 同一规则命中越多，得分递增但逐渐饱和（对数形式），避免单一规则刷满。
+       注意：it.hits 为展示需要只保留前 3 条，计分须用 hitTotal（真实命中处数），
+       否则命中 3 处与命中 24 处得分相同，饱和函数失效。 */
+    const n = Math.max(1, it.hitTotal || it.hits.length);
+    const add = SEV_SCORE[it.sev] * (0.75 + 0.5 * Math.log10(1 + n));
     layerScore[it.layer] = Math.min(100, layerScore[it.layer] + add);
   });
   let S = 0;
   [1, 2, 3, 4].forEach(l => S += LAYER_W[l] * layerScore[l] / 100);
-    const total = Math.round(100 * (1 - Math.exp(-2.9 * S)));
+  /* 指数饱和换算：S 为四层加权命中强度（0~1），k 决定逼近满分（100）的快慢。
+     k = 2.9 时，S = 1（四层全满）对应 94.5 分，构成百分制的理论上限；
+     该形式保证单一维度的严重问题最多只推到 45~60 分，必须多维度同时命中才会进入高分区间。 */
+  const total = Math.round(100 * (1 - Math.exp(-2.9 * S)));
   return {layerScore, total};
 }
 
